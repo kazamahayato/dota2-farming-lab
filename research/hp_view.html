@@ -1,0 +1,45 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>兵线血量观察台</title>
+<style>
+*{box-sizing:border-box}body{background:#f4f5f1;max-width:1190px;margin:auto;color:#163544;font:15px/1.5 "Microsoft YaHei",sans-serif;padding:18px}h1{font-size:26px;margin:0}h2{font-size:17px;margin:0 0 8px}p{margin:6px 0;font-size:14px;color:#4f6976}section,.box{padding:14px;background:white;border-radius:12px}section{margin:12px 0}.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}button,select{font:inherit;border:1px solid #ccd8da;background:white;color:#214654;padding:6px 10px;border-radius:6px;max-width:100%;cursor:pointer}button:hover{background:#eaf4f1}header{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}header button{font-size:14px}#sample{flex:1;min-width:255px}#tick{flex:1;accent-color:#008273}#play{color:white;background:#007c6b;width:76px}#n{color:#577581;font-size:13px}#time{min-width:85px}main{display:grid;grid-template-columns:1.2fr 1fr .85fr;gap:12px}.box{min-width:0}.stat{display:grid;grid-template-columns:1fr 1fr 1fr;margin-bottom:10px}.stat b{font-size:21px;display:block}.me{color:#007e69}.enemy{color:#c54c33}.stat small{color:#657d86}canvas{display:block;width:100%;border-radius:8px}#list{max-height:392px;overflow:auto}#list button{width:100%;font-size:13px;display:flex;justify-content:space-between;margin-bottom:4px;border-color:#edf0ee}#list button.past{background:#f0f7f5}#bars{max-height:392px;overflow:auto}.hp{display:grid;grid-template-columns:43px 1fr 92px;gap:6px;align-items:center;font-size:13px;margin:8px 0}.hp span:last-child{text-align:right}.bar{height:10px;background:#ebefee;border-radius:5px}.bar i{display:block;border-radius:5px;height:100%}footer{font-size:13px;color:#546e78;margin-top:10px}#ending{margin:10px 0}#result{font-weight:bold;color:#193e52}#status{font-size:13px;font-weight:normal;color:#486573}.key{margin-bottom:8px}@media(max-width:870px){main{grid-template-columns:1fr 1fr}main article:last-child{grid-column:span 2}}@media(max-width:600px){body{padding:8px}main{display:block}article{margin-top:10px}}
+</style>
+<header><h1>兵线血量观察台</h1><div class="row"><button id="early">职业敌法师 · 对线期</button><button id="late">同一场 · 中期</button></div></header>
+<p>固定追踪首次出手附近的两组兵，观察血量差如何变化。可从 45 场比赛的 1,459 个片段中选择。</p>
+<section><div class="row key"><select id="rank" aria-label="分组"></select><select id="hero" aria-label="英雄"></select><select id="phase" aria-label="阶段"></select><select id="balance" aria-label="兵力"></select><select id="sample" aria-label="片段"></select><span id="n"></span></div>
+<div class="row"><button id="play">播放</button><button id="prev">−1 秒</button><input id="tick" aria-label="时间" type="range" min="0" max="10" value="0"><button id="next">+1 秒</button><b id="time"></b></div></section>
+<main><article class="box"><h2>交锋坐标　<span id="status"></span></h2><canvas id="map" width="860" height="720"></canvas><p>蓝色为一号位本体，绿色为己兵，红色为敌兵。网格间隔 5 格，视图自动缩放。</p></article>
+<article class="box"><div class="stat"><div class="me"><small>己方兵血量</small><b id="a"></b></div><div class="enemy"><small>敌方兵血量</small><b id="e"></b></div><div><small>己方减敌方</small><b id="diff"></b></div></div><div id="bars"></div></article>
+<article class="box"><h2>一号位本体伤害</h2><p id="tally"></p><div id="list"></div><p>点击事件查看随后一帧。星号表示伤害有多个候选目标。</p></article></main>
+<section id="ending"><div id="result"></div><p id="follow"></p></section>
+<footer>起点为首次伤害所在整秒。首帧血量回推到出手前，之后逐秒采样，首帧小兵坐标取整秒位置。兵力只跟踪原来的单位，未计赶来的新兵。双方小兵、其他英雄和防御塔等都能改变血量。右侧仅列能匹配到具体目标的本体伤害，伤害事件与画面可能相差一帧。交锋点位移按同路下一批新兵的相遇位置估计，正值朝敌方。</footer>
+<script>
+const data=__DATA__, $=s=>document.getElementById(s),tick=$('tick'),fmt=n=>n>0?'+'+n:n,clr=['#00816b','#cc5238'];let current,interval;
+const menus=[['rank','全部分组','职业','冠绝','超凡','万古','传奇'],['hero','全部英雄','敌法师','凯','齐天大圣'],['phase','全部时段','前 10 分钟','10 至 20 分钟','20 分钟后'],['balance','全部血量差','相差 ≤ 200','己方多于 200','敌方多于 200']];
+for(const [s,...opts] of menus){opts.forEach(u=>$(s).add(new Option(u,u)));$(s).onchange=()=>filter()}
+function filter(pick){let found=[];data.forEach((z,i)=>{if((!$('rank').selectedIndex||$('rank').value==z.g)&&(!$('hero').selectedIndex||$('hero').value==z.h)&&(!$('phase').selectedIndex||$('phase').selectedIndex==(z.q<600?1:z.q<1200?2:3))&&(!$('balance').selectedIndex||$('balance').selectedIndex==(Math.abs(z.pre)<=200?1:z.pre>0?2:3)))found.push(i)});
+$('sample').replaceChildren();found.forEach(i=>{let z=data[i];$('sample').add(new Option(z.k+' · '+z.clock+' · '+z.l+' · '+z.g+' '+z.h,i))});$('n').textContent=found.length+' 段';
+if(!found.length){$('sample').add(new Option('无匹配片段，已恢复全部分组'));$('rank').selectedIndex=0;$('hero').selectedIndex=0;return filter()}
+if(pick!=null)$('sample').value=pick;change()}
+function preset(q){for(const [s] of menus)$(s).selectedIndex=0;let i=data.findIndex(z=>z.k===9138853611&&z.q===q);$('rank').value='职业';$('hero').value='敌法师';$('phase').selectedIndex=q<600?1:2;$('balance').selectedIndex=1;filter(i)}
+function change(){stop();current=data[+$('sample').value];tick.value=0;draw()}
+function draw(){
+let z=current,t=+tick.value,f=z.frames[t],h=f[0],u=f.slice(1),team=i=>+(i>=z.a),tag=i=>(team(i)?'敌':'己')+(i+1-team(i)*z.a),tot=j=>u.reduce((a,p,i)=>a+(team(i)==j&&p?p[2]:0),0),a=tot(0),e=tot(1);
+$('a').textContent=a;$('e').textContent=e;$('diff').textContent=fmt(a-e);$('time').textContent=t?'第 '+t+' 秒':'出手前';
+$('status').textContent=z.l+'  ·  中心 ('+z.pt.map(Math.round).join(', ')+')';
+$('bars').innerHTML=u.map((p,i)=>{let hp=p?p[2]:0;return '<div class="hp" title="实体 '+z.ids[i]+'"><b style="color:'+clr[team(i)]+'">'+tag(i)+'</b><div class="bar"><i style="width:'+100*hp/z.mx[i]+'%;background:'+clr[team(i)]+'"></i></div><span>'+(hp?hp+' / '+z.mx[i]:'已离场')+'</span></div>'}).join('');
+$('tally').textContent='窗口合计　正补 '+z.lh+'　反补 '+z.deny;
+$('list').replaceChildren();z.events.forEach(([s,i,dm,hp,n])=>{let b=document.createElement('button');b.className=s<t?'past':'';b.innerHTML='<span>+'+s.toFixed(2)+'s</span><b style="color:'+clr[team(i)]+'">'+tag(i)+(n>1?'*':'')+'</b><span>−'+dm+'</span><span>'+(hp?'余 '+hp:team(i)?'正补':'反补')+'</span>';b.onclick=()=>{stop();tick.value=Math.min(10,Math.floor(s)+1);draw()};$('list').append(b)});
+$('result').textContent='原兵群血量差　出手前 '+fmt(z.pre)+'　→　当前 '+fmt(a-e)+'　·　10 秒结果 '+fmt(z.end);
+$('follow').textContent=z.next0?'下一次同路交锋在 '+(z.next0[0]-z.q)+' 秒后，坐标 ('+z.next0.slice(2).join(', ')+')，沿兵线移动 '+fmt(z.next0[1])+' 格。':'未在 12 至 45 秒内找到符合条件的下一次交锋。';
+let c=$('map').getContext('2d'),pts=u.filter(Boolean).concat(h[0]>0?[h]:[]),rx=Math.max(9,...pts.map(p=>Math.abs(p[0]-z.pt[0]))),ry=Math.max(8,...pts.map(p=>Math.abs(p[1]-z.pt[1]))),sc=Math.min(365/rx,306/ry),xy=p=>[430+sc*(p[0]-z.pt[0]),360-sc*(p[1]-z.pt[1])];
+c.fillStyle='#f1f5f3';c.fillRect(0,0,860,720);c.strokeStyle='#d6e4de';c.lineWidth=2;
+for(let j=0;j<260;j+=5){let [x,y]=xy([j,j]);c.beginPath();c.moveTo(x,0);c.lineTo(x,720);c.moveTo(0,y);c.lineTo(860,y);c.stroke()}
+c.lineWidth=4;c.strokeStyle='#87a8cd';c.beginPath();let pen=false;
+for(let m=0;m<=t;m++){let p=z.frames[m][0];if(p[0]<0){pen=false;continue}if(!pen)c.moveTo(...xy(p));else c.lineTo(...xy(p));pen=true}c.stroke();
+let labels=[];function dot(p,color,str,r){let [x,y]=xy(p);c.fillStyle=color;c.beginPath();c.arc(x,y,r,0,Math.PI*2);c.fill();c.strokeStyle='white';c.lineWidth=3;c.stroke();
+let Y=[-26,44,-62,80,-98,116,-134,152].map(q=>y+q).find(b=>b>24&&b<715&&!pts.some(k=>Math.abs(x-xy(k)[0])<41&&Math.abs(b-9-xy(k)[1])<31)&&!labels.some(([X,Y])=>Math.abs(x-X)<60&&Math.abs(Y-b)<31))||y-25;labels.push([x,Y]);if(Math.abs(Y-y)>45){c.beginPath();c.moveTo(x,y);c.lineTo(x,Y-8);c.strokeStyle=color;c.lineWidth=1.2;c.stroke()}c.font='bold 24px Microsoft YaHei';c.textAlign='center';c.strokeStyle='#fff';c.lineWidth=6;c.strokeText(str,x,Y);c.fillText(str,x,Y)}
+u.forEach((p,i)=>{if(p)dot(p,clr[team(i)],tag(i),12)});if(h[0]>0)dot(h,'#295daa','本体',16)
+}
+function stop(){clearInterval(interval);interval=null;$('play').textContent='播放'}
+$('play').onclick=()=>{if(interval){stop();return}if(+tick.value===10)tick.value=0;draw();$('play').textContent='暂停';interval=setInterval(()=>{tick.stepUp();draw();if(+tick.value==10)stop()},850)};
+$('next').onclick=()=>{stop();tick.stepUp();draw()};$('prev').onclick=()=>{stop();tick.stepDown();draw()};tick.oninput=draw;$('sample').onchange=change;$('early').onclick=()=>preset(37);$('late').onclick=()=>preset(1073);preset(37);
+</script></html>

@@ -1,0 +1,72 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>下一波兵线的交汇点</title><style>
+*{box-sizing:border-box}body{margin:auto;padding:20px;max-width:1250px;font:14px/1.5 "Microsoft YaHei",sans-serif;color:#153547;background:#f3f5f2;font-variant-numeric:tabular-nums}h1{font-size:25px;margin:0}h2{font-size:16px;margin:0 0 6px}p{color:#536874;margin:4px 0}header,section,.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}header{justify-content:space-between}button,select{font:inherit;border:1px solid #cdd9d9;border-radius:6px;padding:5px 9px;background:white;color:#203e4c;max-width:100%;cursor:pointer}button:hover{background:#edf7f5}main{display:grid;grid-template-columns:minmax(0,1.28fr) minmax(410px,1fr);gap:14px}article,section{padding:14px;background:white;border-radius:12px;min-width:0}section{margin:12px 0}#sample{flex:1;min-width:260px}canvas{width:100%;display:block;cursor:crosshair}#count,small{color:#506b79}#count{font-size:13px}#stats{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin:10px 0}#stats b{display:block;font-size:23px;line-height:1.4}#stats div{background:#f1f6f4;padding:9px;border-radius:6px}.legend{justify-content:space-between;margin-bottom:4px}.green{color:#007c6a}.orange{color:#b45a19}.indigo{color:#46628c}.card{background:#eff7f4;border-radius:9px;padding:10px 14px;margin:6px 0 10px}.card b{font-size:22px}.scroll{overflow:auto;max-height:320px;margin:5px 0 8px;border-bottom:1px solid #dae5df}table{border-collapse:collapse;width:100%;white-space:nowrap}td,th{padding:6px 8px;border-bottom:1px solid #e2e8e6;text-align:right}th{position:sticky;top:0;background:#f3f6f5;color:#45606c;font-weight:normal}tr{cursor:pointer}td:first-child,th:first-child{text-align:left}tr.on,tr:hover{background:#def1eb}.note{font-size:13px}#more{margin-top:8px}footer{margin-top:12px;font-size:13px;color:#516977}#point{min-height:22px;color:#0a7465}#pick{font-weight:bold}label{white-space:nowrap}@media(max-width:920px){main{display:block}article{margin-bottom:12px}body{padding:10px}td,th{padding:5px;font-size:13px}}
+</style>
+<header><h1>下一波兵线的交汇点</h1><div class="row"><button id="top">冠绝上路</button><button id="example">职业中路</button><button id="reset">显示全部</button></div></header>
+<p>45 场录像 · 点击地图上的青色点查看对局，点选右侧营地比较距离。坐标左下为天辉，右上为夜魇。</p>
+<section><select id="rank" aria-label="水平"></select><select id="hero" aria-label="英雄"></select><select id="phase" aria-label="时间段"></select><select id="lane" aria-label="路线"></select><select id="hp" aria-label="接线时兵力"></select><label><input type="checkbox" id="clean">排除已识别的代打及其他玩家干预</label><select id="sample" aria-label="交汇片段"></select><span id="count"></span></section>
+<main><article><div class="row legend"><span class="indigo">■ 接线时</span><span class="orange">◇ 无干预估计</span><strong class="green">● 实际交汇点</strong><span>▲ 营地编号</span></div>
+<canvas id="map" width="1200" height="1070"></canvas>
+<div class="row"><label><input type="checkbox" id="cloud" checked>所选样本的交汇点</label><label><input type="checkbox" id="links" checked>最近三处营地</label><span id="point"></span></div><p id="summary"></p></article>
+<article id="detail"><h2 id="title"></h2><div class="card"><span>下一波实际交汇点　</span><b class="green" id="pos"></b><p id="initial"></p><p id="base"></p></div>
+<div id="stats"></div><p id="wave"></p><p id="more"></p>
+<header><h2>至 28 个营地的直线距离</h2><label><input type="checkbox" id="live">仅看有野记录</label></header>
+<div class="scroll"><table><thead><tr><th>编号 · 坐标</th><th>野怪</th><th>接线时</th><th>估计</th><th>实际</th><th>缩短</th></tr></thead><tbody></tbody></table></div>
+<div id="pick"></div><p class="note">缩短 = 无干预估计距离 − 实际距离。负数为变远。野怪列按实际交汇时刻的存活记录统计。营地坐标显示网格编号，距离取网格中心。</p></article></main>
+<footer>接线时用一号位首次出手所在整秒附近的对抗兵对中点。下一波取同路新到兵群首次接触敌兵的位置，可能与上一波幸存者相遇。橙色为其他对局相似兵线推算的位置。对照样本的留出测试中，位置误差中位数约 3.1 格，四分之一超过 6.6 格。未观测到玩家伤害不排除吸引仇恨、视野等影响。没有足够近的对照时只显示实测坐标。每格约 128 地图单位，沿线方向按己方视角计算。底图为兵线轨迹示意，距离未考虑树林、高低地和寻路。</footer>
+<script>
+const {rows,camps,lines}=__DATA__, $=s=>document.getElementById(s),laneName={bot:'下路',top:'上路',mid:'中路'},fmt=x=>x==null?'—':x.toFixed(1),coord=p=>'('+(Math.round(p[0]*100)/100).toFixed(2)+', '+(Math.round(p[1]*100)/100).toFixed(2)+')',signed=x=>(x>0?'+':'')+fmt(x),dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]),median=arr=>{let s=arr.sort((a,b)=>a-b),n=s.length;return (s[n>>1]+s[(n-1)>>1])/2};
+const canvas=$('map'),ctx=canvas.getContext('2d'),W=1200,H=1070,scale=6.86,pt=([x,y])=>[600+(x-126)*scale,535-(y-126)*scale],ci=i=>'#'+String(i+1).padStart(2,'0'),spots=camps.map(([x,y])=>[x+.5,y+.5]);let set=[],selected,active,points=[],chosen;
+const menus=[['rank','全部水平','职业','冠绝','超凡','万古','传奇'],['hero','全部英雄','敌法师','凯','齐天大圣'],['phase','所有时段','前 10 分钟','10 至 20 分钟','20 分钟后'],['lane','全部路线','上路','中路','下路'],['hp','全部兵力','血量近似','己方领先','敌方领先']];
+for(const [s,...labels] of menus){labels.forEach(v=>$(s).add(new Option(v,v)));$(s).onchange=()=>filter()}
+function filter(id){
+ set=rows.filter(r=>(!$('rank').selectedIndex||$('rank').value===r.group)&&(!$('hero').selectedIndex||$('hero').value===r.hero)&&(!$('phase').selectedIndex||$('phase').selectedIndex===r.stage+1)&&(!$('lane').selectedIndex||$('lane').value===laneName[r.lane])&&(!$('hp').selectedIndex||$('hp').selectedIndex===(Math.abs(r.pre_hp)<=200?1:r.pre_hp>0?2:3))&&(!$('clean').checked||!r.interfere));
+ let menu=$('sample');menu.replaceChildren();set.forEach((r,i)=>menu.add(new Option(r.match+' · '+r.time.slice(0,5)+' · '+r.group+' '+r.hero+' · '+laneName[r.lane],i)));let index=set.findIndex(r=>r.hid===id);menu.selectedIndex=index>=0?index:0;$('count').textContent=set.length+' 个交汇点';
+ $('summary').textContent=set.length?'所选片段中，交汇点移动距离中位数 '+fmt(median(set.map(r=>r.length)))+' 格，至最近营地距离中位数 '+fmt(median(set.map(r=>r.nearest)))+' 格。':'没有匹配的片段，请放宽筛选。';select()}
+function select(){
+ selected=set[+$('sample').value];$('detail').style.visibility=selected?'visible':'hidden';$('point').textContent='';
+ if(!selected){points=[];draw();return}
+ let r=selected,a=[r.x,r.y],b=[r.nx,r.ny],c=r.bx==null?null:[r.bx,r.by],alive=r.live.split(',').map(Number);
+ points=spots.map((p,i)=>({i,p,init:dist(p,a),obs:dist(p,b),est:c?dist(p,c):null,n:alive[i]})).sort((x,y)=>x.obs-y.obs);
+ $('title').textContent=r.group+' · '+r.hero+' · '+(r.side?'夜魇':'天辉')+' '+laneName[r.lane]+'　'+r.time.slice(0,5)+' → '+r.next_time.slice(0,5);
+ $('pos').textContent=coord(b);$('initial').textContent='接线时 '+coord(a)+'　·　'+r.elapsed+' 秒后相遇';
+ $('base').textContent=c?'无干预估计 '+coord(c)+'　·　'+r.ctrl+' 场对照': '相近的无干预对照不足 3 场';
+ $('stats').innerHTML=[['前后直线距离',fmt(r.length)],['相对估计沿线位移',c?signed(r.diff_shift):'—'],['最近营地距离',fmt(r.nearest)]].map(([title,n])=>'<div><small>'+title+' · 格</small><b>'+n+'</b></div>').join('');
+ let ally=r.side?'d':'r',enemy=r.side?'r':'d';$('wave').textContent='接线时　己方 '+r[ally+'n']+' 只 / '+r[ally+'hp']+' 血　·　敌方 '+r[enemy+'n']+' 只 / '+r[enemy+'hp']+' 血';
+ $('more').textContent='沿线实际'+(r.shift>=0?'前推 ':'回退 ')+fmt(Math.abs(r.shift))+' 格。'+(r.interfere?'同时检测到其他玩家或代打伤害。':'未匹配到其他玩家或代打伤害。');
+ chosen=null;table()}
+function table(){
+ if(!selected)return;let arr=points.filter(q=>!$('live').checked||q.n);if(!arr.some(q=>q.i===chosen))chosen=arr.length?arr[0].i:null;
+ let body=document.querySelector('tbody');body.replaceChildren();for(let p of arr){
+ let tr=document.createElement('tr'),d=p.est==null?null:p.est-p.obs;
+ tr.innerHTML='<td>'+ci(p.i)+'　'+camps[p.i].join(', ')+'</td><td>'+p.n+'</td><td>'+fmt(p.init)+'</td><td>'+fmt(p.est)+'</td><td><b>'+fmt(p.obs)+'</b></td><td class="'+(d>0?'green':d<0?'orange':'')+'">'+(d==null?'—':signed(d))+'</td>';tr.dataset.camp=p.i;tr.onclick=()=>{chosen=p.i;highlight()};body.append(tr)}
+ document.querySelector('.scroll').scrollTop=0;highlight()}
+function highlight(){document.querySelectorAll('tbody tr').forEach(t=>t.classList.toggle('on',+t.dataset.camp===chosen));let p=points.find(q=>q.i===chosen);$('pick').textContent=p?'选中 '+ci(p.i)+'　实际距营地 '+p.obs.toFixed(2)+' 格　·　约 '+Math.round(p.obs*128)+' 单位':'没有存活记录';draw()}
+function path(list,color,width,dash=[]){ctx.beginPath();list.forEach((p,i)=>i?ctx.lineTo(...pt(p)):ctx.moveTo(...pt(p)));ctx.strokeStyle=color;ctx.lineWidth=width;ctx.setLineDash(dash);ctx.stroke();ctx.setLineDash([])}
+function dot(q,r,color,border=0){ctx.beginPath();ctx.arc(...pt(q),r,0,Math.PI*2);ctx.fillStyle=color;ctx.fill();if(border){ctx.strokeStyle='white';ctx.lineWidth=border;ctx.stroke()}}
+function label(p,str,dx,dy,color,size=23){let [x,y]=pt(p);ctx.fillStyle=color;ctx.font='bold '+size+'px Microsoft YaHei';ctx.strokeStyle='#f3f7f3';ctx.lineWidth=6;ctx.textAlign='center';ctx.strokeText(str,x+dx,y+dy);ctx.fillText(str,x+dx,y+dy)}
+function draw(){
+ ctx.fillStyle='#f3f7f3';ctx.fillRect(0,0,W,H);ctx.lineJoin='round';
+ for(let j=60;j<=200;j+=20){path([[50,j],[205,j]],'#d6e3df',1.5);path([[j,50],[j,201]],'#d6e3df',1.5);label([50,j],j,-28,7,'#6a8580',20);label([j,50],j,0,8,'#6a8580',20)}
+ lines.forEach(l=>{path(l,'#d5dfd8',36);path(l,'white',3)});
+ if($('cloud').checked)for(let r of set)dot([r.nx,r.ny],6,'#00856b61');
+ let r=selected,b=r?[r.nx,r.ny]:null,a=r?[r.x,r.y]:null,c=r&&r.bx!=null?[r.bx,r.by]:null;
+ if(r){path([a,b],'#265c8c',4);if(c)path([c,b],'#cc7126',4,[9,6]);
+ let links=$('links').checked?points.filter(z=>!$('live').checked||z.n).slice(0,3):[];
+ for(let p of links)path([b,p.p],'#18957e',3,[5,6]);
+ if(chosen!=null){path([b,spots[chosen]],'#046d5c',4);if(c)path([c,spots[chosen]],'#cc7126',3,[6,8])}}
+ spots.forEach((p,i)=>{let [x,y]=pt(p);if(r&&i===chosen)dot(p,25,'#ffd585');ctx.fillStyle='#80612d';ctx.beginPath();ctx.moveTo(x,y-13);ctx.lineTo(x+13,y+10);ctx.lineTo(x-13,y+10);ctx.closePath();ctx.fill();label(p,String(i+1),0,-18,'#714f20',21)});
+ if(!r)return;
+ let [x,y]=pt(a);ctx.fillStyle='#325c94';ctx.fillRect(x-12,y-12,24,24);
+ if(c){let [u,v]=pt(c);ctx.save();ctx.translate(u,v);ctx.rotate(Math.PI/4);ctx.strokeStyle='#d27524';ctx.lineWidth=6;ctx.strokeRect(-13,-13,26,26);ctx.restore()}
+ dot(b,15,'#00775e',5);label(b,'实际 '+coord(b),b[0]>148?-115:114,b[1]>177?40:-28,'#005d50',24)
+}
+function reset(){for(let [s] of menus)$(s).selectedIndex=0;$('clean').checked=false;$('live').checked=false;$('links').checked=true;$('cloud').checked=true;filter('9143608145_791')}
+$('sample').onchange=select;$('clean').onchange=()=>filter();$('cloud').onchange=draw;$('links').onchange=draw;$('live').onchange=table;$('reset').onclick=reset;$('example').onclick=()=>{reset();$('rank').value='职业';$('lane').value='中路';$('phase').selectedIndex=2;filter('9138853611_1073')};
+$('top').onclick=()=>{reset();$('rank').value='冠绝';$('lane').value='上路';$('phase').selectedIndex=2;filter('9143608145_791')};
+function mouse(e){let rc=canvas.getBoundingClientRect();return [126+((e.clientX-rc.left)*W/rc.width-600)/scale,126-((e.clientY-rc.top)*H/rc.height-535)/scale]}
+canvas.onmousemove=e=>{$('point').textContent='坐标 '+coord(mouse(e))};
+canvas.onclick=e=>{let p=mouse(e);if(!selected)return;let i=set.map(r=>dist(p,[r.nx,r.ny]));let d=Math.min(...i);
+if(d<3.8){$('sample').selectedIndex=i.indexOf(d);select();return}
+let j=spots.findIndex(q=>dist(q,p)<4);if(j>=0){chosen=j;$('live').checked=false;table();document.querySelector('tr.on')?.scrollIntoView({block:'nearest'})}};
+reset();
+</script></html>

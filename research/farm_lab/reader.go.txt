@@ -1,0 +1,82 @@
+var labSlot int
+var labID uint32=0xffffffff
+var labBag [2][18]string
+var labAt=map[uint32]int{}
+var labLife=map[uint32]uint64{}
+var labKind=map[uint32]string{}
+var labEconomy string
+var labInvKeys [18]string
+func init(){
+ fmt.Sscanf(os.Getenv("LAB_SLOT"),"%d",&labSlot)
+ for i:=range labInvKeys{labInvKeys[i]=fmt.Sprintf("m_hItems.%04d",i)}
+}
+func labRead(s *ParserState,e *manta.Entity,op manta.EntityOp){
+ if s.GameStartTime<=0{return}
+ t:=s.entityActual()
+ if t < -15{return}
+ if t>1380{fmt.Println("Z",s.CurrentTick,t);os.Exit(0)}
+ c:=e.GetClassName()
+ tick:=s.CurrentTick
+ i:=func(k string)int32{v,ok:=e.GetInt32(k);if !ok{return -9999};return v}
+ f:=func(k string)float32{v,ok:=e.GetFloat32(k);if !ok{return -9999};return v}
+ if (labSlot>=5 && c=="CDOTA_DataDire") || (labSlot<5 && c=="CDOTA_DataRadiant"){
+  a:=fmt.Sprintf("m_vecDataTeam.%04d.",labSlot%5)
+  id,_:=e.GetUint32(a+"m_nPlayerID")
+  v:=fmt.Sprint(id)
+  for _,key:=range []string{"ReliableGold","UnreliableGold","NetWorth","TotalEarnedXP","TotalEarnedGold","IncomeGold","GoldSpentOnItems","CreepKillGold","NeutralKillGold","LastHitCount","DenyCount","GoldLostToDeath","GoldSpentOnBuybacks"}{
+   v+=fmt.Sprintf(" %d",i(a+"m_i"+key))
+  }
+  if v!=labEconomy{fmt.Printf("E %d %.4f %s\n",tick,t,v);labEconomy=v}
+  return
+ }
+ kind:=""
+ switch c{
+ case "CDOTA_BaseNPC_Creep_Lane":kind="L"
+ case "CDOTA_BaseNPC_Creep_Siege":kind="S"
+ case "CDOTA_BaseNPC_Creep_Neutral":kind="N"
+ case "CDOTA_BaseNPC_Tower":kind="T"
+ case "CDOTA_Unit_Courier":
+  id,ok:=e.GetUint32("m_nPlayerOwnerID");if !ok || id!=labID{return};kind="C"
+ default:
+  if !strings.HasPrefix(c,"CDOTA_Unit_Hero_") || s.Players[labSlot].TPHeroEnt!=e.GetIndex(){return}
+  id,ok:=e.GetUint32("m_iPlayerID");if !ok{return};labID=id;kind="H"
+ }
+ h:=entityHandle(e)
+ if op & manta.EntityOpDeleted !=0{fmt.Printf("D %d %.4f %d %s\n",tick,t,h,kind);delete(labAt,h);delete(labKind,h);return}
+ if kind=="C" || kind=="H"{
+  b,n:=0,18;if kind=="C"{b,n=1,9}
+  for j:=0;j<n;j++{
+   v,ok:=e.GetUint32(labInvKeys[j]);name:="-"
+   if !ok || v>=16777215 || v==0{v=0}else{
+    name=s.slotItemName(e,j)
+    if name==""{name="?"}
+   }
+   val:=fmt.Sprintf("%d %s",v,name)
+   if val!=labBag[b][j]{fmt.Printf("I %d %.4f %s %d %s\n",tick,t,kind,j,val);labBag[b][j]=val}
+  }
+ }
+ life,_:=e.GetUint64("m_lifeState")
+ if kind!="C" && kind!="H"{
+   if waiting,_:=e.GetBool("m_bIsWaitingToSpawn");waiting{return}
+ }
+ frame:=int(math.Floor(t*5))
+ if last,ok:=labAt[h];ok && frame==last && labLife[h]==life{return};labAt[h]=frame;labLife[h]=life
+ x,_:=e.GetUint64("CBodyComponent.m_cellX");y,_:=e.GetUint64("CBodyComponent.m_cellY");xy:=cellFine(e,x,y)
+ hp:=i("m_iHealth");mx:=i("m_iMaxHealth");ms:=i("m_iMoveSpeed")
+ if kind=="H"{
+  fmt.Printf("H %d %.4f %d %d %.4f %.4f %d %d %.2f %.2f %d %d %d %d %d %d %.3f %.3f %.3f %d %d %.3f %.4f %.3f %.3f %.3f\n",tick,t,h,labID,xy[0],xy[1],hp,mx,f("m_flMana"),f("m_flMaxMana"),ms,i("m_iAttackRange"),i("m_iDamageMin"),i("m_iDamageMax"),i("m_iDamageBonus"),i("m_iCurrentLevel"),f("m_flStrengthTotal"),f("m_flAgilityTotal"),f("m_flIntellectTotal"),i("m_iCurrentXP"),int32(labSlot/5+2),f("m_flPhysicalArmorValue"),f("m_flLastAttackTime"),f("m_flBaseAttackTime"),f("m_flHealthRegen"),f("m_flManaThinkRegen"))
+  return
+ }
+ if kind=="C"{fmt.Printf("C %d %.4f %d %d %.4f %.4f %d %d\n",tick,t,h,labID,xy[0],xy[1],hp,ms);return}
+ name,_:=s.Parser.LookupStringByIndex("UnitNames",i("m_iUnitNameStringTableIndex"));if name==""{name="?"}
+ team,_:=e.GetUint64("m_iTeamNum")
+ sig:=fmt.Sprint(name," ",mx," ",i("m_iDamageMin")," ",i("m_iGoldBountyMin"))
+ if labKind[h]!=sig {
+  labKind[h]=sig
+  fmt.Printf("U %d %.4f %d %s %s %d %.4f %.4f %d %d %d %d %d %d %.3f %d %d %d %d %.3f %.3f\n",tick,t,h,kind,name,team,xy[0],xy[1],mx,ms,i("m_iAttackRange"),i("m_iDamageMin"),i("m_iDamageMax"),i("m_iDamageBonus"),f("m_flBaseAttackTime"),i("m_iGoldBountyMin"),i("m_iGoldBountyMax"),i("m_iXPBounty"),i("m_iXPBountyExtra"),f("m_flPhysicalArmorValue"),f("m_flHealthRegen"))
+ }
+ target,_:=e.GetUint64("m_hTowerAttackTarget")
+ fmt.Printf("P %d %.4f %d %.4f %.4f %d %d %.4f %d %d\n",tick,t,h,xy[0],xy[1],hp,mx,f("m_flLastAttackTime"),target,life)
+}
+
+

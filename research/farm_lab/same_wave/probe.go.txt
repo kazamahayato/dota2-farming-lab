@@ -1,0 +1,61 @@
+
+var microSlot int
+var microUnits=map[int32]*manta.Entity{}
+var microLast int
+func init(){fmt.Sscanf(os.Getenv("LAB_SLOT"),"%d",&microSlot)}
+func micXY(e *manta.Entity)(float64,float64){
+ x,_:=e.GetUint64("CBodyComponent.m_cellX"); y,_:=e.GetUint64("CBodyComponent.m_cellY")
+ a:=cellFine(e,x,y);return (a[0]-128)*128,(a[1]-128)*128
+}
+func micYaw(e *manta.Entity)float32{
+ if a,ok:=e.Get("CBodyComponent.m_angRotation").([]float32);ok && len(a)>1{return a[1]}
+ return -9999
+}
+func microObserve(s *ParserState,e *manta.Entity,op manta.EntityOp){
+ switch e.GetClassName(){
+ case "CDOTA_BaseNPC_Creep_Lane","CDOTA_BaseNPC_Creep_Siege","CDOTA_BaseNPC_Creep_Neutral","CDOTA_BaseNPC_Tower":
+  if op&manta.EntityOpDeleted!=0{delete(microUnits,e.GetIndex())}else{microUnits[e.GetIndex()]=e}
+ }
+ if s.GameStartTime<=0{return}
+ t:=s.entityActual()
+ if t<570{return}
+ if t>=911{fmt.Println("END");os.Exit(0)}
+ frame:=int(math.Round(t*30))
+ if frame<=microLast{return}
+ microLast=frame
+ h:=s.Parser.FindEntity(s.Players[microSlot].TPHeroEnt)
+ if h==nil || h.GetClassName()!="CDOTA_Unit_Hero_AntiMage"{return}
+ hp,_:=h.GetInt32("m_iHealth")
+ if hp<=0{return}
+ x,y:=micXY(h)
+ lo,_:=h.GetInt32("m_iDamageMin");hi,_:=h.GetInt32("m_iDamageMax");bonus,_:=h.GetInt32("m_iDamageBonus")
+ bat,_:=h.GetFloat32("m_flBaseAttackTime");agi,_:=h.GetFloat32("m_flAgilityTotal")
+ last,_:=h.GetFloat32("m_flLastAttackTime");team,_:=h.GetUint64("m_iTeamNum")
+ fmt.Printf("H %d %.4f %.1f %.1f %.2f %d %d %d %.3f %.1f %.4f %d\n",frame,t,x,y,micYaw(h),lo,hi,bonus,bat,agi,s.GameTime()-float64(last),hp)
+
+ for i:=0;i<10;i++{
+ if i==microSlot{continue}
+ a:=s.Parser.FindEntity(s.Players[i].TPHeroEnt)
+ if a==nil{continue}
+ hp,_:=a.GetInt32("m_iHealth")
+ if hp>0{xx,yy:=micXY(a);fmt.Printf("P %d %d %.1f %.1f\n",frame,i,xx,yy)}
+ }
+ for _,u:=range microUnits{
+  if waiting,_:=u.GetBool("m_bIsWaitingToSpawn");waiting{continue}
+  ux,uy:=micXY(u)
+  if math.Abs(ux-x)>3100||math.Abs(uy-y)>3100{continue}
+  hp,_:=u.GetInt32("m_iHealth");life,_:=u.GetUint64("m_lifeState")
+  if life!=0{hp=0}
+  mx,_:=u.GetInt32("m_iMaxHealth");tm,_:=u.GetUint64("m_iTeamNum")
+  ar,_:=u.GetFloat32("m_flPhysicalArmorValue");at,_:=u.GetFloat32("m_flLastAttackTime");ra,_:=u.GetInt32("m_iAttackRange")
+  kind:=1
+  if tm==team{kind=2}
+  if u.GetClassName()=="CDOTA_BaseNPC_Creep_Neutral"{kind=3}
+  if u.GetClassName()=="CDOTA_BaseNPC_Tower"{kind=4}
+  name,_:=u.GetInt32("m_iUnitNameStringTableIndex")
+  nm,_:=s.Parser.LookupStringByIndex("UnitNames",name);if nm==""{nm="unknown"}
+  dl,_:=u.GetInt32("m_iDamageMin");dh,_:=u.GetInt32("m_iDamageMax")
+  fmt.Printf("U %d %d %d %d %.1f %.1f %d %d %.1f %.3f %d %s %.1f %d %d\n",frame,u.GetIndex(),entityHandle(u),kind,ux,uy,hp,mx,ar,s.GameTime()-float64(at),ra,nm,micYaw(u),dl,dh)
+ }
+}
+

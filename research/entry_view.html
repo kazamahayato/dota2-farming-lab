@@ -1,0 +1,48 @@
+<!doctype html><html lang="zh"><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>兵线与营地 · 双局对照</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;background:#f4f5f1;max-width:1160px;padding:22px;color:#153643;font:15px/1.55 "Microsoft YaHei",sans-serif}h1{font-size:25px;margin:0 0 4px}p{margin:5px 0;color:#526977;font-size:14px}.bar,header{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.bar{background:white;border-radius:10px;padding:10px 15px;margin:15px 0}input[type=range]{flex:1;min-width:110px;accent-color:#087e77}button,select{background:white;border:1px solid #cfdcdc;border-radius:6px;color:#204255;font:inherit;padding:5px 9px}button{cursor:pointer}button:hover{background:#e8f4f4}#play{background:#087e77;color:white;width:80px}main{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}article{padding:14px;background:white;border-radius:12px;min-width:0}canvas{width:100%;display:block;border-radius:6px;margin:12px 0}strong{font-size:19px}select{flex:1;min-width:0;max-width:100%;font-size:13px}aside{display:flex;justify-content:space-between;font-size:14px}b{font-variant-numeric:tabular-nums}footer{font-size:13px;color:#486371;margin-top:15px}#tm{width:90px}label{white-space:nowrap}@media(max-width:760px){main{grid-template-columns:1fr}body{padding:10px}}
+</style>
+<h1>补完兵后的 30 秒　·　双局坐标对照</h1>
+<p>共 319 次机会。可切换同英雄、同一营地的示例。拖动时间轴观察兵线与英雄如何相遇。</p>
+<div class="bar"><button id="play">播放</button><button id="back">−1 秒</button><input id="tick" type="range" min="0" max="30" value="0" aria-label="经过秒数"><button id="forward">+1 秒</button><b id="tm"></b><label><input id="all" type="checkbox">全图</label><button id="reset">凯 · 约 48 格</button><button id="am">敌法师 · 约 30 格</button></div>
+<main></main>
+<footer>紫圈持续追踪起点最近的同路敌兵群。实心圆为小兵，方块为其他英雄，绿色代表己方，红色代表敌方。蓝线为目标英雄逐秒位置连线，包含跳跃位移。金色菱形标出重点营地，数字为该营地存活野怪估计数，拉野后实际位置可能偏离。虚线黄圈标出局部视图中心的营地。<br>起点为补兵后首个整秒，兵距按刚才的补兵点计算。开野要求 12 秒内攻击当时 30 格内有存活记录的营地。接兵指击杀该营地野怪后再次在本体附近补兵。底栏时间与紫圈兵数是 30 秒结果。短横线表示未在统计窗口内满足条件。背景是简化兵线路径，记录包含全图信息。</footer>
+<script>
+const {a,camps,roads}=__DATA__, $=id=>document.getElementById(id),tick=$('tick');let timer;
+const panels=['冠绝','传奇'].map((name,i)=>{
+const list=a.filter(z=>z.g===name).sort((x,y)=>x.hero.localeCompare(y.hero,'zh')||x.k-y.k||x.sec-y.sec);
+const art=document.createElement('article');document.querySelector('main').append(art);
+art.innerHTML='<header><strong>'+name+'</strong><select aria-label="'+name+'片段"></select></header><p></p><canvas width="1000" height="870"></canvas><aside></aside>';
+const sel=art.querySelector('select'),ctx=art.querySelector('canvas').getContext('2d');
+list.forEach((z,j)=>sel.add(new Option(z.hero+' · '+z.k+' · '+z.clock+' · '+(z.end?'接兵':z.start!=null?'开野':'未计为开野'),j)));
+sel.onchange=()=>{stop();tick.value=0;draw()};
+return {art,sel,list,ctx,i}
+});
+function panel({art,sel,list,ctx:c,i},t){
+ const z=list[sel.value],wide=$('all').checked,scale=wide?5.25:8.65,center=wide?[128,128]:[z.x,z.y],xy=([x,y])=>[500+(x-center[0])*scale,435-(y-center[1])*scale];
+ const [p,units,others,alive]=z.frames[t];
+ function line(points,color,width){c.strokeStyle=color;c.lineWidth=width;c.beginPath();let next=false;for(const pt of points){if(pt[0]<0){next=false;continue}if(!next)c.moveTo(...xy(pt));else c.lineTo(...xy(pt));next=true}c.stroke()}
+ function dot(pt,color,r,border=0){c.beginPath();c.arc(...xy(pt),r,0,Math.PI*2);c.fillStyle=color;c.fill();if(border){c.strokeStyle='white';c.lineWidth=border;c.stroke()}}
+ function label(pt,str,dx,dy,color='#153643',font=23){const [x,y]=xy(pt);c.fillStyle=color;c.font='bold '+font+'px Microsoft YaHei';c.textAlign='center';c.strokeStyle='#f5f9f7';c.lineWidth=6;c.strokeText(str,x+dx,y+dy);c.fillText(str,x+dx,y+dy)}
+ c.fillStyle='#eff4f0';c.fillRect(0,0,1000,870);c.lineJoin='round';
+ for(let j=40;j<220;j+=10){line([[j,40],[j,220]],'#dce7e5',1);line([[40,j],[220,j]],'#dce7e5',1)}
+ roads.forEach(r=>{line(r,'#d3ddd8',28);line(r,'#fafdfc',2)});
+ camps.forEach((q,j)=>{let [x,y]=xy(q);c.save();c.translate(x,y);c.rotate(Math.PI/4);c.fillStyle=alive[j]?'#dfb254':'#c3ccc8';c.fillRect(-13,-13,26,26);c.restore();if(alive[j])label(q,alive[j],0,7,'#654207',19)});
+ const camp=[z.x,z.y];c.setLineDash([7,5]);c.strokeStyle='#b98729';c.lineWidth=3;c.beginPath();c.arc(...xy(camp),31,0,2*Math.PI);c.stroke();c.setLineDash([]);
+ units.filter(q=>q[3]).forEach(q=>dot(q,'#913fbc',14,1));
+ units.forEach(q=>dot(q,q[2]?'#189578':'#da594b',8,1.5));
+ others.forEach(q=>{let [x,y]=xy(q);c.fillStyle=q[2]?'#007659':'#bd382e';c.fillRect(x-10,y-10,20,20);c.strokeStyle='white';c.lineWidth=2;c.strokeRect(x-10,y-10,20,20)});
+ line(z.frames.slice(0,t+1).map(x=>x[0]),'#2963a6',5);
+ dot(z.prev,'#153643',9,3);label(z.prev,'上次补兵',0,34);
+ if(z.end&&t>=z.end){dot(z.pt,'#7348a0',11,3);label(z.pt,'接兵',0,-23,'#7348a0')}
+ if(p[0]>0)dot(p,'#2560bd',14,4);
+ c.fillStyle='#153643';c.font='bold 23px Microsoft YaHei';c.textAlign='left';c.fillText('+'+t+' 秒    '+(p[0]>0?'英雄 ('+p.map(Math.round).join(', ')+')':'无存活位置'),23,38);
+ art.querySelector('p').textContent='起始兵距 '+z.near+' 格　·　追踪 '+units.filter(q=>q[3]).length+' / '+z.frames[0][1].filter(q=>q[3]).length+' 只　·　'+(z.start!=null?'所打营地':'最近营地')+' ('+Math.floor(z.x)+', '+Math.floor(z.y)+')';
+ art.querySelector('aside').innerHTML=[['开野',z.start],['首野',z.kill],['接兵',z.end]].map(([s,u])=>'<span style="color:'+(u!=null&&u<=t?'#087e77':'#667987')+'">'+s+' <b>'+(u==null?'—':u.toFixed(1)+' 秒')+'</b></span>').join('')+'<span>野后补到紫圈兵 <b>'+z.got+'</b></span>'
+}
+function draw(){const t=+tick.value;$('tm').textContent=t+' / 30 秒';panels.forEach(r=>panel(r,t))}
+function stop(){clearInterval(timer);timer=null;$('play').textContent='播放'}
+function reset(am=false){stop();panels.forEach(({list,sel,i})=>sel.value=list.findIndex(z=>am?(i?z.k===9143742535&&z.sec===767:z.k===9143608145&&z.sec===800):i?z.k===9143742659&&z.sec===1212:z.k===9143666658&&z.sec===1059));tick.value=0;$('all').checked=false;draw()}
+$('play').onclick=()=>{if(timer){stop();return}if(+tick.value===30)tick.value=0;draw();$('play').textContent='暂停';timer=setInterval(()=>{tick.stepUp();draw();if(+tick.value===30)stop()},550)};
+tick.oninput=draw;$('back').onclick=()=>{stop();tick.stepDown();draw()};$('forward').onclick=()=>{stop();tick.stepUp();draw()};$('all').onchange=draw;$('reset').onclick=()=>reset();$('am').onclick=()=>reset(true);reset(true);
+</script></html>

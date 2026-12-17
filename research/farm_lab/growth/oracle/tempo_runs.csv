@@ -1,0 +1,4 @@
+run,mode,total,lane,neutral,lh,wild,switch,plans,miss,nohit,fallback,hit_mae,work_mae,hit_avg,work_avg,hit_bias
+S1,shadow,4665,1195,3470,27,152,12,65,1,0,0,1.09,3.19,4.21,7.62,-0.09
+L1,live,5386,1539,3847,35,145,9,68,0,0,0,1.19,2.45,3.96,7.18,-0.44
+L2,live,4922,1043,3879,24,153,15,64,1,0,0,1.14,2.66,3.83,7.81,-0.15

@@ -1,0 +1,47 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>兵线与野区 · 一号位观察</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;background:#10191e;color:#e9f2ef;font:15px/1.65 "Microsoft Yahei",sans-serif;max-width:1120px;padding:20px}header,footer{display:flex;gap:15px;align-items:center;flex-wrap:wrap}h1{font-size:22px;margin:0 auto 0 0}select,button{font:inherit;color:inherit;background:#213339;border:1px solid #415058;border-radius:7px;padding:6px 12px}button{cursor:pointer}main{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:24px;margin:16px 0}canvas{width:100%;background:#16272a;border-radius:14px}aside{background:#19272d;padding:18px;border-radius:14px}small,p{color:#a4babc;font-size:13px}h3{margin:12px 0 6px;font-size:15px;color:#b4c6cb}input{flex:1;min-width:120px;accent-color:#67dec6}b{color:#ffcf76}#clock{font:22px monospace}.a{color:#6be1c4}.b{color:#ff9182}#lane,#wild{font-variant-numeric:tabular-nums;min-height:90px}#wild{font-size:13px}hr{border:0;border-top:1px solid #324449}footer{margin-top:10px}@media(max-width:780px){main{grid-template-columns:1fr}}
+</style>
+<header><h1>兵线与野区　<small>一号位视角 · 全图观测</small></h1><select id="pick"></select></header>
+<main><section><canvas id="map" width="820" height="820"></canvas>
+<footer><button id="play">播放</button><span id="clock"></span><input type="range" id="seek" min="0" max="1800" value="600"><select id="speed"><option>1</option><option selected>4</option><option>10</option></select>倍</footer></section>
+<aside><b id="who"></b><div><span class="a">● 队友</span>　<span class="b">● 对手</span>　<b>◉ 一号位</b></div><p>圆点编号为本场玩家槽位。虚线为河道方向示意，距离按地图格计算。</p><hr>
+<h3>兵线交锋 · 己方 ∶ 敌方</h3><div id="lane"></div><p>交锋为双方小兵靠近的估计。仅计交锋点附近兵数，未标记的区域也可能有单边兵线。</p><hr>
+<h3>野区取资源 · 近 12 秒</h3><div id="wild"></div><p>◇ 固定营地　亮圈为近期收益<br>整分钟虚圈表示可能刷新，红叉表示封野记录。均不推断营地余量。</p><small id="next"></small></aside></main>
+<script>
+const [camps,games]=__DATA__;
+const $=id=>document.getElementById(id),ctx=$('map').getContext('2d'),pick=$('pick'),seek=$('seek');
+let data,timer,seq=0;
+games.forEach(([title],i)=>pick.add(new Option(title,i)));
+const stamp=t=>String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');
+const X=x=>410+(x-128)*4.45,Y=y=>410-(y-128)*4.45;
+function dot(x,y,r,color,fill=true){ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fillStyle=ctx.strokeStyle=color;fill?ctx.fill():ctx.stroke()}
+function label(s,x,y,c,size=14){ctx.fillStyle=c;ctx.font='bold '+size+'px sans-serif';ctx.textAlign='center';ctx.fillText(s,x,y)}
+function draw(){
+ const [slot,names,frames,visits,blocks]=data,t=+seek.value,[pts,marks]=frames[t],p=pts[slot];
+ const clr=s=>s===slot?'#ffcf76':(s<5)===(slot<5)?'#6be1c4':'#ff9182';
+ $('clock').textContent=stamp(t);$('who').textContent=slot+' · '+names[slot]+(slot<5?' / 天辉':' / 夜魇')+(p?'':' · 位置缺失');
+ ctx.clearRect(0,0,820,820);ctx.lineWidth=1;
+ for(let i=48;i<=208;i+=16){ctx.fillStyle='#21383a';ctx.fillRect(X(i),0,1,820);ctx.fillRect(0,Y(i),820,1)}
+ ctx.setLineDash([6,8]);ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(820,820);ctx.strokeStyle='#527989';ctx.stroke();ctx.setLineDash([]);
+ const recent=visits.filter(v=>v[0]<t+1&&v[1]>=t-11);
+ camps.forEach(([x,y],c)=>{
+ let u=X(x),v=Y(y);label('◇',u,v+6,'#90a8a4',18);
+ if(t>=60&&t%60<4){ctx.setLineDash([3,4]);dot(u,v,16,'#93b5bc',false);ctx.setLineDash([])}
+ if(blocks.some(([s,j])=>j===c&&s<=t&&s+60>t))label('×',u,v+7,'#ff776b',24);
+ for(const a of recent)if(a[3]===c){ctx.lineWidth=3;dot(u,v,19,clr(a[2]),false);ctx.lineWidth=1}
+ });
+ pts.forEach((q,i)=>{if(!q)return;let x=X(q[0]),y=Y(q[1]);dot(x,y,11,clr(i));label(i,x,y+5,'#142025');if(i===slot)dot(x,y,15,clr(i),false)});
+ $('lane').innerHTML=marks.map(([l,x,y,a,b])=>{
+ const u=X(x),v=Y(y);dot(u,v,5,'#ffefbf');let yy=v<60?v+34:v-28;
+ ctx.fillStyle='#0d171d';ctx.fillRect(u-30,yy-17,60,25);label(a+' : '+b,u,yy+2,'#ffefbf',17);
+ return ['上','中','下'][l]+'路　'+a+' : '+b+'　'+(p?'距核心 '+Math.hypot(x-p[0],y-p[1]).toFixed(1)+' 格':'')
+ }).join('<br>')||'当前无交锋标记';
+ $('wild').innerHTML=recent.slice(-7).reverse().map(([a,b,s,c,g])=>'<span style="color:'+clr(s)+'">'+s+' · '+names[s]+'</span>　营地 '+c+(b<t+1?'　+'+g:'　进行中')).join('<br>')||'暂无匹配收益';
+ $('next').textContent='下一整分钟 '+stamp(t-t%60+60)+'  ·  全长 '+stamp(frames.length);
+}
+function stop(){clearInterval(timer);timer=null;$('play').textContent='播放'}
+async function load(){stop();const id=++seq;const bytes=Uint8Array.from(atob(games[pick.selectedIndex][1]),c=>c.charCodeAt(0));const parsed=await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).json();if(id!==seq)return;data=parsed;seek.max=data[2].length-1;draw()}
+pick.onchange=load;seek.oninput=()=>{if(data)draw()};$('play').onclick=()=>{if(timer)return stop();if(!data)return;$('play').textContent='暂停';timer=setInterval(()=>{if(+seek.value>=+seek.max)return stop();seek.value=+seek.value+1;draw()},1000/+$('speed').value)};$('speed').onchange=()=>{if(timer){stop();$('play').click()}};load();
+</script>

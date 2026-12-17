@@ -1,0 +1,35 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>一号位 · 收入连线</title>
+<style>
+body{background:#f5f5ef;color:#17364b;font:15px/1.6 "Microsoft YaHei",sans-serif;margin:18px auto;padding:0 16px;max-width:1540px}header,nav{display:flex;align-items:center;gap:12px;flex-wrap:wrap}h2{margin:0 auto 0 0}nav{margin:14px 0}button,select,input{font:inherit;border:1px solid #bdcdd0;border-radius:5px;background:#fff;padding:5px;color:inherit}button,select{cursor:pointer}input{width:64px}main{display:grid;grid-template-columns:repeat(5,1fr);gap:10px}article{background:#fff;border:1px solid #d7dfdc;border-radius:8px;overflow:hidden}article div{padding:6px 9px;display:flex;justify-content:space-between;font-size:13px}canvas{display:block;width:100%}h3{text-align:center;margin:0}small{font-size:13px;color:#59727c}#tip{display:none;position:fixed;pointer-events:none;background:#142e41;color:white;padding:10px;border-radius:6px;white-space:pre;z-index:3}b{color:#0077aa}strong{color:#c65904}p{margin:7px 0}@media(max-width:860px){main{grid-template-columns:repeat(5,205px);overflow-x:auto}}
+</style>
+<header><h2>一号位收入连线</h2><select id="hero"><option>敌法师</option><option>凯</option><option>齐天大圣</option></select><select id="view"><option>地图连线</option><option>线长与间隔</option></select></header>
+<nav><button data-start="0" data-end="100">全场</button><button data-start="0" data-end="10">前 10 分钟</button><button data-start="10" data-end="20">10–20 分钟</button><button data-start="20" data-end="30">20–30 分钟</button>从<input id="start" type="number" min="0" value="10">至<input id="end" type="number" max="100" value="20">分钟 <small>按比赛实际时长截断</small></nav>
+<p><b>● 兵线</b>　<strong>● 野怪</strong>　紫色为同时获得两类收入。点大小表示金币。<span id="desc"></span></p>
+<main id="grid"></main><div id="tip"></div>
+<p><small>每格一场，悬停查看时间、金额和上一条线。时间相同的收入合并。没有坐标时断开连线。按收入发生秒起点的英雄位置计算，未剔除战斗、死亡间隔或传送。图上直线不等于行走路径。窗口仅含起止点均落入范围的连线。</small></p>
+<script>
+const data=__DATA__, $=n=>document.getElementById(n),tip=$('tip'),groups=['职业','冠绝','超凡','万古','传奇'];
+const time=t=>Math.floor(t/60)+':'+(t%60).toFixed(1).padStart(4,'0');
+function render(){
+ const scatter=$('view').selectedIndex,grid=$('grid');grid.replaceChildren();tip.style.display='none';
+ $('desc').textContent=scatter?'横轴为线长（格），纵轴为间隔（秒），均用 log(1+x) 刻度。颜色按终点。':'己方基地在左下。相邻收入用直线连接，间隔越久线越深。';
+ const lo=60*+$('start').value,hi=60*+$('end').value;
+ if(!(hi>lo&&lo>=0)){grid.textContent='请检查起止时间';return}
+ const pool=data.filter(d=>d[0]===$('hero').value);
+ for(let g of groups){let title=document.createElement('h3');title.textContent=g;grid.append(title)}
+ for(let i=0;i<3;i++)for(let g of groups){
+ let [h,grp,id,dur,all]=pool.filter(d=>d[1]===g)[i],p=all.filter(r=>r[0]>=lo&&r[0]<hi),a=document.createElement('article'),cv=document.createElement('canvas');cv.width=cv.height=600;
+ a.innerHTML='<div><span>'+id+'</span><span>'+(dur<=lo?'已结束':p.length+' 笔 · '+p.reduce((n,r)=>n+r[4],0)+' 金')+'</span></div>';a.append(cv);grid.append(a);
+ let c=cv.getContext('2d'),dots=[];c.scale(2,2);
+ function line(x,y,u,v,col){c.strokeStyle=col;c.beginPath();c.moveTo(x,y);c.lineTo(u,v);c.stroke()}
+ let X=x=>(x-53)*2,Y=y=>300-X(y),L=x=>32+245*Math.log1p(x)/Math.log(201),T=y=>268-245*Math.log1p(y)/Math.log(501);
+ if(!scatter){let path=[[86,86],[78,105],[78,151],[86,174],[174,174],[176,100],[176,78],[154,78],[106,78],[86,86],[174,174]];for(let j=1;j<path.length;j++){let [x,y]=path[j-1],[u,v]=path[j];line(X(x),Y(y),X(u),Y(v),'#dce5dd')}}
+ else {c.fillStyle='#556877';c.font='11px sans-serif';for(let x of [0,2,8,24,80,200]){line(L(x),23,L(x),268,'#dde5e5');c.fillText(x,L(x)-4,284)}for(let y of [0,1,5,20,100,500]){line(32,T(y),277,T(y),'#dde5e5');c.fillText(y,6,T(y)+4)}}
+ p.forEach((r,j)=>{let [t,x,y,s,gold]=r,b=p[j-1];if(x==null)return;let u=X(x),v=Y(y),info=time(t)+'  +'+gold+' 金';
+ if(b&&b[1]!=null){let dt=t-b[0],l=Math.hypot(x-b[1],y-b[2]);if(scatter){u=L(l);v=T(dt)}else line(X(b[1]),Y(b[2]),u,v,'rgba(21,47,70,'+(.15+.63*Math.min(1,dt/25))+')');info+='\n距上笔 '+l.toFixed(1)+' 格 · '+dt.toFixed(2)+' 秒'}else if(scatter)return;
+ dots.push([u,v,s,gold,info])});
+ for(let [u,v,s,z] of dots){c.fillStyle=s===13?'#0077aaba':s===14?'#ec771bba':'#a04491ba';c.beginPath();c.arc(u,v,1+Math.sqrt(z)*.27,0,Math.PI*2);c.fill()}
+ cv.onmouseleave=()=>tip.style.display='none';cv.onmousemove=e=>{let scale=300/cv.clientWidth,hit=dots.map(([x,y,s,z,n])=>[Math.hypot(x-e.offsetX*scale,y-e.offsetY*scale),n]).filter(d=>d[0]<10).sort((a,b)=>a[0]-b[0]);tip.style.display=hit.length?'block':'none';tip.textContent=hit.slice(0,3).map(d=>d[1]).join('\n');tip.style.left=Math.max(0,Math.min(innerWidth-270,e.clientX+12))+'px';tip.style.top=Math.max(0,Math.min(innerHeight-190,e.clientY+10))+'px'}
+ }}
+document.querySelectorAll('button').forEach(b=>b.onclick=()=>{$('start').value=b.dataset.start;$('end').value=b.dataset.end;render()});document.querySelectorAll('select,input').forEach(b=>b.onchange=render);render()
+</script>

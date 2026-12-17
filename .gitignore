@@ -1,0 +1,16 @@
+local/
+build/
+__pycache__/
+*.pyc
+.venv/
+*.dem
+*.raw
+*.bz2
+*.zst
+*.parquet
+*.pt
+*.log
+*.exe
+.env*
+*.pem
+*.key
